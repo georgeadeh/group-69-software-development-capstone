@@ -14,7 +14,17 @@ export function createDatabase(databasePath = DEFAULT_DATABASE_PATH) {
   const database = new DatabaseSync(databasePath);
   database.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 10000;');
   database.exec(readFileSync(SCHEMA_PATH, 'utf8'));
+  addMissingColumns(database);
   return database;
+}
+
+// CREATE TABLE IF NOT EXISTS does not change a table that already exists,
+// so a database made before Build 8 needs the refund column added by hand.
+function addMissingColumns(database) {
+  const bookingColumns = database.prepare('PRAGMA table_info(bookings)').all().map(column => column.name);
+  if (!bookingColumns.includes('refund_cents')) {
+    database.exec('ALTER TABLE bookings ADD COLUMN refund_cents INTEGER');
+  }
 }
 
 export { DEFAULT_DATABASE_PATH };

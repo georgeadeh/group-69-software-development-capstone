@@ -5,8 +5,10 @@ import {
   cancelBooking as cancelBookingRule,
   createStore,
 } from '../domain/inventory.js';
+import { calculateRefund } from '../domain/refundPolicy.js';
+import { systemClock } from '../lib/clock.js';
 
-export function createBookingService({ repository, paymentGateway }) {
+export function createBookingService({ repository, paymentGateway, clock = systemClock }) {
   if (!repository) {
     throw new TypeError('A booking service requires a repository');
   }
@@ -56,15 +58,12 @@ export function createBookingService({ repository, paymentGateway }) {
     },
 
     async cancelBooking(reference, { userId } = {}) {
-      const booking = await repository.getBookingByReference(reference);
-      if (!booking) {
-        throw new DomainError('NOT_FOUND', 'Booking not found');
-      }
-      if (booking.userId !== userId) {
-        throw new DomainError('FORBIDDEN', 'You can only cancel your own booking');
+      const booking = await getOwnBooking(reference, userId, 'cancel');
+      if (booking.status === 'paid') {
+        return refundPaidBooking(booking);
       }
       if (booking.status !== 'pending') {
-        throw new DomainError('INVALID_TRANSITION', 'Only unpaid bookings can be cancelled');
+        throw new DomainError('INVALID_TRANSITION', `A ${booking.status} booking cannot be cancelled again`);
       }
       assertTransition(booking.status, 'cancelled');
 
@@ -82,7 +81,65 @@ export function createBookingService({ repository, paymentGateway }) {
       }
       return cancelled;
     },
+
+    // What the attendee would get back if they cancelled now.
+    // The website shows this before the attendee confirms (Build 8).
+    async getRefundQuote(reference, { userId } = {}) {
+      const booking = await getOwnBooking(reference, userId, 'view');
+      if (booking.status !== 'paid') {
+        throw new DomainError('INVALID_TRANSITION', `A ${booking.status} booking has no refund to quote`);
+      }
+      const { percent, refundCents } = await quoteFor(booking);
+      return { reference, amountCents: booking.amountCents, percent, refundCents };
+    },
   };
+
+  async function getOwnBooking(reference, userId, action) {
+    const booking = await repository.getBookingByReference(reference);
+    if (!booking) {
+      throw new DomainError('NOT_FOUND', 'Booking not found');
+    }
+    if (booking.userId !== userId) {
+      throw new DomainError('FORBIDDEN', `You can only ${action} your own booking`);
+    }
+    return booking;
+  }
+
+  async function quoteFor(booking) {
+    const tier = await repository.getTier(booking.tierId);
+    const event = tier ? await repository.getEvent(tier.eventId) : undefined;
+    if (!event) {
+      throw new DomainError('NOT_FOUND', 'Event for this booking not found');
+    }
+    return calculateRefund({
+      amountCents: booking.amountCents,
+      startsAt: event.startsAt,
+      now: clock.now(),
+    });
+  }
+
+  async function refundPaidBooking(booking) {
+    const { refundCents } = await quoteFor(booking);
+    // With money back the booking is 'refunded'; with nothing back it is 'cancelled'.
+    const status = refundCents > 0 ? 'refunded' : 'cancelled';
+    assertTransition(booking.status, status);
+
+    // Change the status and release the seats first. Only the request that wins
+    // this compare-and-set goes on to refund, so money is never refunded twice.
+    const updated = await repository.refundBooking(booking.reference, { refundCents, status });
+    if (!updated) {
+      throw new DomainError('INVALID_TRANSITION', 'Booking was already cancelled or refunded');
+    }
+
+    if (refundCents > 0) {
+      const result = await paymentGateway.refund({ amountCents: refundCents });
+      if (!result?.ok) {
+        // The mock never fails. A real gateway failure would need a retry job.
+        throw new DomainError('REFUND_FAILED', 'The refund could not be sent');
+      }
+    }
+    return updated;
+  }
 }
 
 export default createBookingService;

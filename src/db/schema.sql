@@ -33,5 +33,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   quantity INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity BETWEEN 1 AND 10),
   amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents >= 0),
   status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  refund_cents INTEGER CHECK (
+    refund_cents IS NULL OR (typeof(refund_cents) = 'integer' AND refund_cents BETWEEN 0 AND amount_cents)
+  )
 );
