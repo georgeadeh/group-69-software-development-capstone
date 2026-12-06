@@ -25,6 +25,7 @@ test('OpenAPI document describes the implemented HTTP endpoints', () => {
     '/api/bookings',
     '/api/bookings/{reference}/cancel',
     '/api/bookings/{reference}/pay',
+    '/api/bookings/{reference}/refund-quote',
     '/api/events',
     '/api/events/{id}/publish',
     '/api/events/{id}/tiers',

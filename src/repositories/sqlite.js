@@ -31,6 +31,7 @@ function mapBooking(row) {
     priceCents: row.amount_cents,
     status: row.status,
     createdAt: row.created_at,
+    refundCents: row.refund_cents ?? null,
   };
 }
 
@@ -217,6 +218,31 @@ export function createSqliteRepository(database = createDatabase()) {
           UPDATE bookings SET status = ?
           WHERE reference = ? AND status = ?
         `).run('cancelled', reference, expectedStatus);
+        if (statusUpdate.changes !== 1) return undefined;
+
+        const seatRelease = database.prepare(`
+          UPDATE ticket_tiers SET sold = sold - ?
+          WHERE id = ? AND sold >= ?
+        `).run(booking.quantity, booking.tierId, booking.quantity);
+        if (seatRelease.changes !== 1) {
+          throw new Error('Booking inventory could not be released');
+        }
+        return getBookingByReference(reference);
+      });
+    },
+
+    // Cancel a paid booking and release its seats, all or nothing.
+    // The UPDATE only matches while the booking is still 'paid' (compare-and-set),
+    // so two cancels at the same moment cannot both release the seats.
+    async refundBooking(reference, { refundCents, status }) {
+      return withTransaction(database, () => {
+        const booking = getBookingByReference(reference);
+        if (!booking || booking.status !== 'paid') return undefined;
+
+        const statusUpdate = database.prepare(`
+          UPDATE bookings SET status = ?, refund_cents = ?
+          WHERE reference = ? AND status = 'paid'
+        `).run(status, refundCents, reference);
         if (statusUpdate.changes !== 1) return undefined;
 
         const seatRelease = database.prepare(`

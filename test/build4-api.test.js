@@ -463,12 +463,7 @@ describe('Build 4 API', () => {
     assert.equal((await second.json()).error.code, 'INVALID_TRANSITION');
     assert.equal(calls.length, 1);
     assert.deepEqual(Object.keys(calls[0]).sort(), ['amountCents', 'shouldDecline']);
-
-    const cancelPaid = await fetch(`${isolatedUrl}/api/bookings/${booking.reference}/cancel`, {
-      method: 'POST',
-      headers: { 'x-user-id': 'attendee-test' },
-    });
-    assert.equal(cancelPaid.status, 400);
-    assert.equal((await cancelPaid.json()).error.code, 'INVALID_TRANSITION');
+    // Build 4 rejected cancelling a paid booking. Build 8 (S09) replaces that rule
+    // with refunds, which are tested in test/build8-refund.test.js.
   });
 });

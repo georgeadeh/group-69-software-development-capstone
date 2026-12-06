@@ -34,6 +34,17 @@ npm run oversell
 The demo runs 50 booking attempts for one seat and reports the successful and
 sold-out requests. Build acceptance criteria are in [docs/build-5.md](docs/build-5.md).
 
+## Build 8: refunds (S09)
+
+Cancelling a paid booking refunds 100% from 7 days before the event, 50% from
+2 days before, and nothing after that; the seats are always released exactly
+once. `GET /api/bookings/{reference}/refund-quote` shows the amount before the
+attendee confirms. Details: [docs/build-8-refunds.md](docs/build-8-refunds.md).
+
+## Build 9: tests on every push (S16)
+
+GitHub Actions runs `npm test` on every push (`.github/workflows/test.yml`).
+
 ## Project structure
 
 - `src/domain/`: business rules and validation

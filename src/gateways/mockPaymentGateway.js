@@ -6,6 +6,11 @@ export function createMockPaymentGateway() {
       }
       return { ok: true, code: 'OK', message: 'Payment approved' };
     },
+
+    // Mock refund: no real money moves. It only receives the amount to give back.
+    async refund({ amountCents } = {}) {
+      return { ok: true, code: 'OK', message: 'Refund approved', amountCents };
+    },
   };
 }
 

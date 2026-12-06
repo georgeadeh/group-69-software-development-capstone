@@ -298,7 +298,8 @@ const openapi = {
     '/api/bookings/{reference}/cancel': {
       post: {
         tags: ['Bookings'],
-        summary: 'Cancel an unpaid booking',
+        summary: 'Cancel a booking (a paid booking is refunded by the refund policy)',
+        description: 'Unpaid: cancelled. Paid: 7+ days before the event 100% back, 2+ days 50%, under 2 days 0% (status "cancelled"). Seats are released once.',
         operationId: 'cancelBooking',
         parameters: [
           {
@@ -317,9 +318,37 @@ const openapi = {
         },
         responses: {
           '200': {
-            description: 'The booking was cancelled and its seats were released.',
+            description: 'The booking was cancelled or refunded and its seats were released.',
             content: {
               'application/json': { schema: { $ref: '#/components/schemas/Booking' } },
+            },
+          },
+          '400': errorResponse,
+          '403': errorResponse,
+          '404': errorResponse,
+          '500': errorResponse,
+        },
+      },
+    },
+    '/api/bookings/{reference}/refund-quote': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'Show how much a paid booking would get back if cancelled now',
+        operationId: 'getRefundQuote',
+        parameters: [
+          {
+            name: 'reference',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', minLength: 1 },
+          },
+          userIdHeader,
+        ],
+        responses: {
+          '200': {
+            description: 'The refund the attendee would get now.',
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/RefundQuote' } },
             },
           },
           '400': errorResponse,
@@ -463,6 +492,16 @@ const openapi = {
           paymentMethod: { type: 'string' },
         },
         additionalProperties: true,
+      },
+      RefundQuote: {
+        type: 'object',
+        required: ['reference', 'amountCents', 'percent', 'refundCents'],
+        properties: {
+          reference: { type: 'string' },
+          amountCents: { type: 'integer', minimum: 0 },
+          percent: { type: 'integer', enum: [0, 50, 100] },
+          refundCents: { type: 'integer', minimum: 0 },
+        },
       },
       Booking: {
         type: 'object',

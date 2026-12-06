@@ -91,6 +91,7 @@ function mapDomainErrorStatus(code) {
     case 'INVALID_TRANSITION':
     case 'INVALID_STATE':
     case 'SOLD_OUT':
+    case 'EVENT_STARTED':
       return 400;
     case 'FORBIDDEN':
       return 403;

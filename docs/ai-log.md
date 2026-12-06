@@ -35,3 +35,20 @@
 - **Asked:** Apply the documented separation of HTTP routes, services, domain rules, repositories, and persistence.
 - **Came back:** Domain use cases had been delegated to repository methods, API routing constructed default infrastructure, and the payment adapter lived in a generic `lib` folder.
 - **Review and changes:** Moved event and booking decisions into services using domain rules; repositories now expose persistence operations, API routing receives its dependencies, and the mock gateway lives under `src/gateways/`.
+
+## Build 8: refund policy (S09)
+
+- **Asked:** Make cancelling a paid booking give a refund based on how close the event is: 7 days or more = 100%, 2 days or more = 50%, less than 2 days = 0% (but the seats still go back on sale). Exactly 7 or 2 days should get the better refund. Money in whole kobo, rounded down. No cancelling after the event starts. Pressing cancel twice must not refund twice or free the seats twice. Add tests for every boundary.
+- **Came back:** A refund rule function (`refundPolicy.js`), a clock the tests can control, a safe cancel step in both repositories, an endpoint that shows the refund before the attendee confirms, and 28 tests.
+- **Review and changes:**
+  - Checked that the booking is changed *before* the refund is sent. If the money went first, two cancels at the same moment could both send money. Changing the booking first means only one request can win.
+  - An old Build 4 test said a paid booking can never be cancelled. That rule is replaced by S09, so I removed that check on purpose instead of leaving a failing test.
+  - I broke the code on purpose to see if the tests would notice. At first the "two cancels at once" test missed a bug where seats are freed twice, because no one else had booked in that tier. I added another attendee's booking to the test, and now it catches the bug (with SQLite).
+  - Old databases don't have the new refund column, so the server adds it on startup. Added a test for that.
+  - Tested it live: event 10 days away → ₦10,000 back, 3 days → ₦5,000, 1 day → ₦0 but seats freed. A second cancel was rejected every time.
+
+## Build 9: tests on every push (S16)
+
+- **Asked:** A GitHub Actions workflow that runs `npm test` on every push.
+- **Came back:** `.github/workflows/test.yml`, which runs on every push and on pull requests into main.
+- **Review and changes:** The project needs Node 22.13 or newer, so the workflow tests both 22.13.0 and the latest Node 22. Ran all 81 tests on 22.13.0 to confirm they pass.

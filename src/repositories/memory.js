@@ -77,6 +77,17 @@ export function createMemoryRepository(initialStore = createMemoryStore()) {
       booking.status = 'cancelled';
       return booking;
     },
+
+    async refundBooking(reference, { refundCents, status }) {
+      const booking = store.bookingsByReference.get(reference);
+      if (!booking || booking.status !== 'paid') return undefined;
+      const tier = store.tiers.get(booking.tierId);
+      if (!tier || tier.sold < booking.quantity) return undefined;
+      tier.sold -= booking.quantity;
+      booking.status = status;
+      booking.refundCents = refundCents;
+      return booking;
+    },
   };
 }
 

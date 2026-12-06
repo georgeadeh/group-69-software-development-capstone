@@ -99,6 +99,13 @@ export function createApiRouter({ eventService, bookingService } = {}) {
     return { status: 200, body: booking };
   });
 
+  router.add('GET', '/api/bookings/:reference/refund-quote', async ({ request, params }) => {
+    const userId = validateUserId(parseUserId(request));
+    const reference = validatePathIdentifier(params.reference, 'Booking reference');
+    const quote = await bookingService.getRefundQuote(reference, { userId });
+    return { status: 200, body: quote };
+  });
+
   return router;
 }
 
