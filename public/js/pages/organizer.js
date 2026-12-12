@@ -1,23 +1,24 @@
 import {
-  listMyEvents,
-  createEvent,
   addTier,
+  createEvent,
+  listMyEvents,
   publishEvent,
   unpublishEvent,
 } from '../api.js';
-import { getUser, renderNav } from '../session.js';
-import { el, clear, formatMoney, formatDate } from '../ui.js';
+import { loginUrl, syncSession } from '../session.js';
+import { clear, el, formatDate, formatMoney } from '../ui.js';
 
-renderNav(document.getElementById('nav'));
-
+const navEl = document.getElementById('nav');
 const statusEl = document.getElementById('status');
+const createSection = document.getElementById('create-event-section');
+const myEventsSection = document.getElementById('my-events-section');
 const eventsEl = document.getElementById('events-list');
 const createForm = document.getElementById('create-event-form');
 const createBtn = document.getElementById('create-event-btn');
 
-function showStatus(message, isError = false) {
+function showStatus(message, tone = 'muted') {
   statusEl.textContent = message;
-  statusEl.className = isError ? 'error' : 'muted';
+  statusEl.className = tone;
 }
 
 function buildTierForm(eventId) {
@@ -48,33 +49,45 @@ function buildTierForm(eventId) {
     class: 'tier-form',
     onsubmit: async (e) => {
       e.preventDefault();
+      const name = nameInput.value.trim();
+      const priceCents = Math.round(Number(priceInput.value) * 100);
+      const capacity = Number.parseInt(capInput.value, 10);
+
+      if (!name) {
+        showStatus('Tier name is required.', 'error');
+        return;
+      }
+      if (!Number.isInteger(priceCents) || priceCents < 0) {
+        showStatus('Price must be 0 or greater.', 'error');
+        return;
+      }
+      if (!Number.isInteger(capacity) || capacity < 1) {
+        showStatus('Capacity must be at least 1.', 'error');
+        return;
+      }
+
       submitBtn.disabled = true;
       showStatus('Adding ticket tier...');
       try {
-        const priceCents = Math.round(Number(priceInput.value) * 100);
-        const capacity = Number.parseInt(capInput.value, 10);
-        await addTier(eventId, {
-          name: nameInput.value.trim(),
-          priceCents,
-          capacity,
-        });
-        showStatus('Ticket tier added.');
-        await loadEvents();
+        await addTier(eventId, { name, priceCents, capacity });
+        await loadEvents('Ticket tier added.');
       } catch (err) {
-        showStatus(err.message || 'Could not add tier', true);
+        showStatus(err.message || 'Could not add tier', 'error');
       } finally {
         submitBtn.disabled = false;
       }
     },
   }, [
-    el('h3', { text: 'Add ticket tier' }),
     el('div', { class: 'field' }, [el('label', { for: nameId, text: 'Tier name' }), nameInput]),
     el('div', { class: 'field' }, [el('label', { for: priceId, text: 'Price (₦)' }), priceInput]),
     el('div', { class: 'field' }, [el('label', { for: capId, text: 'Capacity' }), capInput]),
     submitBtn,
   ]);
 
-  return form;
+  return el('div', {}, [
+    el('h4', { class: 'tier-section-heading', text: 'Add ticket tier' }),
+    form,
+  ]);
 }
 
 function buildEventCard(event) {
@@ -99,14 +112,13 @@ function buildEventCard(event) {
       try {
         if (isPublished) {
           await unpublishEvent(event.id);
-          showStatus('Event unpublished.');
+          await loadEvents('Event unpublished.');
         } else {
           await publishEvent(event.id);
-          showStatus('Event published.');
+          await loadEvents('Event published.');
         }
-        await loadEvents();
       } catch (err) {
-        showStatus(err.message || 'Action failed', true);
+        showStatus(err.message || 'Action failed', 'error');
         toggleBtn.disabled = false;
       }
     },
@@ -118,60 +130,92 @@ function buildEventCard(event) {
     isPublished && el('p', {}, [
       el('a', { href: `/event.html?id=${encodeURIComponent(event.id)}`, text: 'View public event page' }),
     ]),
-    el('div', {}, [toggleBtn]),
+    el('div', { class: 'btn-row' }, [toggleBtn]),
     el('h4', { text: 'Ticket tiers' }),
     tierList,
     buildTierForm(event.id),
   ]);
 }
 
-async function loadEvents() {
-  clear(eventsEl);
+async function loadEvents(banner) {
+  const user = await syncSession(navEl);
 
-  if (!getUser()) {
+  if (!user) {
+    clear(eventsEl);
+    createSection.hidden = true;
+    myEventsSection.hidden = true;
     showStatus('Please log in as an organizer to manage events.');
-    eventsEl.append(el('a', { href: '/login.html', text: 'Go to Log in' }));
+    statusEl.append(' ', el('a', { href: loginUrl(), text: 'Go to Log in' }));
     return;
   }
 
-  showStatus('Loading your events...');
+  if (user.role !== 'organizer') {
+    clear(eventsEl);
+    createSection.hidden = true;
+    myEventsSection.hidden = true;
+    showStatus(`Signed in as ${user.role}. Organizer access is required to manage events.`, 'error');
+    return;
+  }
+
+  createSection.hidden = false;
+  myEventsSection.hidden = false;
+  showStatus(banner || 'Loading your events...');
+
   try {
     const data = await listMyEvents();
     const events = Array.isArray(data) ? data : (data.events || []);
 
+    clear(eventsEl);
     if (events.length === 0) {
-      showStatus('You have not created any events yet.');
+      showStatus(banner || 'You have not created any events yet.', banner ? 'success' : 'muted');
       return;
     }
 
-    showStatus(`${events.length} event(s) loaded.`);
+    if (banner) {
+      showStatus(banner, 'success');
+    } else {
+      showStatus(`${events.length} event(s) loaded.`);
+    }
     for (const event of events) {
       eventsEl.append(buildEventCard(event));
     }
   } catch (err) {
-    showStatus(err.message || 'Failed to load events', true);
+    showStatus(err.message || 'Failed to load events', 'error');
   }
 }
 
 createForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const data = new FormData(createForm);
+  const title = String(data.get('title') || '').trim();
+  const city = String(data.get('city') || '').trim();
+  const venue = String(data.get('venue') || '').trim();
   const rawDate = String(data.get('startsAt') || '');
+  const parsedDate = new Date(rawDate);
+
+  if (!title || !city || !venue) {
+    showStatus('Title, city, and venue are required.', 'error');
+    return;
+  }
+  if (!rawDate || Number.isNaN(parsedDate.getTime())) {
+    showStatus('Please choose a valid date and time.', 'error');
+    return;
+  }
+
   createBtn.disabled = true;
   showStatus('Creating event...');
 
   try {
     await createEvent({
-      title: String(data.get('title') || '').trim(),
-      city: String(data.get('city') || '').trim(),
-      venue: String(data.get('venue') || '').trim(),
-      startsAt: new Date(rawDate).toISOString(),
+      title,
+      city,
+      venue,
+      startsAt: parsedDate.toISOString(),
     });
     createForm.reset();
-    showStatus('Event created. Add a ticket tier and publish it when ready.');
-    await loadEvents();
+    await loadEvents('Event created. Add a ticket tier and publish it when ready.');
   } catch (err) {
-    showStatus(err.message || 'Could not create event', true);
+    showStatus(err.message || 'Could not create event', 'error');
   } finally {
     createBtn.disabled = false;
   }

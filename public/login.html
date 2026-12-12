@@ -1,64 +1,71 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Log in or Sign up · Event Ticketing</title>
-  <link rel="stylesheet" href="/css/styles.css">
-</head>
-<body>
-  <header class="site-header">
-    <a class="brand" href="/index.html">Event Ticketing</a>
-    <div id="nav"></div>
-  </header>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log in or Sign up · Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/index.html">Event Ticketing</a>
+      <div id="nav"></div>
+    </header>
 
-  <main class="container">
-    <h1>Account</h1>
-    <p id="status" role="status" aria-live="polite"></p>
+    <main class="container">
+      <section class="card auth-card" aria-labelledby="auth-heading">
+        <h1 id="auth-heading">Log in</h1>
 
-    <section class="card">
-      <h2>Log in</h2>
-      <form id="login-form">
-        <div class="field">
-          <label for="login-email">Email</label>
-          <input id="login-email" name="email" type="email" required autocomplete="email">
+        <div class="tabs" role="tablist" aria-label="Account mode">
+          <button id="tab-login" type="button" class="tab active" role="tab" aria-selected="true" aria-controls="login-form">
+            Log in
+          </button>
+          <button id="tab-signup" type="button" class="tab" role="tab" aria-selected="false" aria-controls="signup-form">
+            Create account
+          </button>
         </div>
-        <div class="field">
-          <label for="login-password">Password</label>
-          <input id="login-password" name="password" type="password" required autocomplete="current-password">
-        </div>
-        <button id="login-btn" type="submit" class="primary">Log in</button>
-      </form>
-    </section>
 
-    <section class="card">
-      <h2>Create an account</h2>
-      <form id="signup-form">
-        <div class="field">
-          <label for="signup-name">Name</label>
-          <input id="signup-name" name="name" type="text" required autocomplete="name">
-        </div>
-        <div class="field">
-          <label for="signup-email">Email</label>
-           <input id="signup-email" name="email" type="email" required autocomplete="email">
-        </div>
-        <div class="field">
-          <label for="signup-password">Password (at least 8 characters)</label>
-          <input id="signup-password" name="password" type="password" minlength="8" required autocomplete="new-password">
-        </div>
-        <div class="field">
-          <label for="signup-role">Account type</label>
-          <select id="signup-role" name="role">
-            <option value="attendee">Attendee</option>
-            <option value="organizer">Organizer</option>
-            <option value="staff">Staff</option>
-          </select>
-        </div>
-        <button id="signup-btn" type="submit" class="primary">Sign up</button>
-      </form>
-    </section>
-  </main>
+        <p id="status" role="status" aria-live="polite" class="status"></p>
 
-  <script type="module" src="/js/pages/login.js"></script>
-</body>
+        <form id="login-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input id="login-email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" required autocomplete="current-password">
+          </div>
+          <button id="login-btn" type="submit" class="primary">Log in</button>
+        </form>
+
+        <form id="signup-form" role="tabpanel" aria-labelledby="tab-signup" hidden novalidate>
+          <div class="field">
+            <label for="signup-name">Full name</label>
+            <input id="signup-name" name="name" type="text" required autocomplete="name" placeholder="Ada Lovelace">
+          </div>
+          <div class="field">
+            <label for="signup-email">Email</label>
+            <input id="signup-email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="signup-password">Password</label>
+            <input id="signup-password" name="password" type="password" minlength="8" required autocomplete="new-password">
+            <p class="form-hint">Must be at least 8 characters.</p>
+          </div>
+          <div class="field">
+            <label for="signup-role">I want to</label>
+            <select id="signup-role" name="role">
+              <option value="attendee">Buy tickets (Attendee)</option>
+              <option value="organizer">Create &amp; publish events (Organizer)</option>
+              <option value="staff">Scan tickets at the door (Staff)</option>
+            </select>
+          </div>
+          <button id="signup-btn" type="submit" class="primary">Create account</button>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="/js/pages/login.js"></script>
+  </body>
 </html>

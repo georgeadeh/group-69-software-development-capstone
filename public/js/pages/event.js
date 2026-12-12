@@ -1,18 +1,30 @@
 import * as api from '../api.js';
 import { el, clear, formatMoney, formatDate, formatCountdown } from '../ui.js';
-import { renderNav } from '../session.js';
+import { getUser, loginUrl, syncSession } from '../session.js';
 
-renderNav(document.getElementById('nav'));
-
+const navEl = document.getElementById('nav');
 const page = document.querySelector('#page');
 const eventId = new URLSearchParams(location.search).get('id');
+const HOLD_DURATION_MS = 15 * 60 * 1000;
 let countdownTimer = null;
 
 function showError(message) {
   clear(page);
   page.append(
-    el('p', { role: 'alert', class: 'error', text: message }),
-    el('p', {}, [el('a', { href: '/', text: 'Back to all events' })]),
+    el('a', { href: '/index.html', class: 'breadcrumb', text: '← Back to all events' }),
+    el('section', { class: 'card' }, [
+      el('p', { role: 'alert', class: 'error', text: message }),
+    ]),
+  );
+}
+
+function showAuthPrompt(messageNode, text) {
+  clear(messageNode);
+  messageNode.className = 'error';
+  messageNode.append(
+    text,
+    ' ',
+    el('a', { href: loginUrl(), text: 'Log in or sign up' }),
   );
 }
 
@@ -27,52 +39,112 @@ async function showEvent(notice) {
     showError(error.code === 'NOT_FOUND' ? 'We could not find that event.' : `Could not load the event: ${error.message}`);
     return;
   }
-  document.title = `${event.title} | Event Ticketing`;
+  document.title = `${event.title} · Event Ticketing`;
   clear(page);
   page.append(
-    el('h1', { text: event.title }),
-    el('p', { class: 'meta', text: `${event.city} · ${event.venue}` }),
-    el('p', { class: 'meta', text: formatDate(event.startsAt) }),
-    el('p', { role: 'alert', class: 'error', id: 'notice', text: notice ?? '' }),
-    el('h2', { text: 'Tickets' }),
-    el('ul', { class: 'tier-list' }, event.tiers.map((tier) => tierRow(event, tier))),
-    el('section', { id: 'checkout', 'aria-live': 'polite' }),
+    el('a', { href: '/index.html', class: 'breadcrumb', text: '← Back to all events' }),
+    el('section', { class: 'card event-hero' }, [
+      el('h1', { text: event.title }),
+      el('div', { class: 'meta-row' }, [
+        el('span', { text: `${event.city} · ${event.venue}` }),
+        el('span', { text: formatDate(event.startsAt) }),
+      ]),
+    ]),
+    notice ? el('p', { role: 'alert', class: 'error', id: 'notice', text: notice }) : null,
+    el('section', {}, [
+      el('h2', { text: 'Select tickets' }),
+      el('ul', { class: 'tier-list' }, event.tiers.map((tier) => tierRow(event, tier))),
+    ]),
+    el('section', { id: 'checkout' }),
   );
 }
 
 function tierRow(event, tier) {
   const soldOut = tier.seatsLeft === 0;
-  const max = Math.min(10, tier.seatsLeft);
+  const max = soldOut ? 10 : Math.min(10, tier.seatsLeft);
   const inputId = `qty-${tier.id}`;
   const message = el('p', { role: 'alert', class: 'error', text: '' });
 
-  const input = el('input', { id: inputId, name: 'quantity', type: 'number', min: 1, max, value: 1, disabled: soldOut });
-  const button = el('button', { type: 'submit', class: 'primary', disabled: soldOut, text: soldOut ? 'Sold out' : 'Book' });
+  const input = el('input', {
+    id: inputId,
+    class: 'qty-input',
+    name: 'quantity',
+    type: 'number',
+    min: 1,
+    max,
+    value: 1,
+  });
+
+  const button = el('button', {
+    type: 'submit',
+    class: soldOut ? 'secondary' : 'primary',
+    text: soldOut ? 'Join waitlist' : 'Book tickets',
+  });
 
   const form = el('form', { class: 'tier-form' }, [
-    el('label', { for: inputId, text: 'Quantity' }),
-    input,
+    el('div', { class: 'field' }, [
+      el('label', { for: inputId, text: 'Quantity' }),
+      input,
+    ]),
     button,
   ]);
 
   form.addEventListener('submit', async (submitEvent) => {
     submitEvent.preventDefault();
+    const user = getUser();
+    if (!user) {
+      showAuthPrompt(message, `Please log in as an attendee to ${soldOut ? 'join the waitlist' : 'book tickets'}.`);
+      return;
+    }
+    if (user.role !== 'attendee') {
+      clear(message);
+      message.className = 'error';
+      message.textContent = `Signed in as ${user.role}. Only attendee accounts can ${soldOut ? 'join waitlists' : 'book tickets'}.`;
+      return;
+    }
+
     const quantity = Number(input.value);
-    // Never trust the picker's max: people can type past it.
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) {
+      message.className = 'error';
       message.textContent = `Choose between 1 and ${max} tickets.`;
       return;
     }
-    message.textContent = '';
+
+    clear(message);
     button.disabled = true;
+
+    if (soldOut) {
+      try {
+        await api.joinWaitlist({ tierId: tier.id, quantity });
+        message.className = 'success';
+        message.append(
+          `Joined waitlist for ${quantity} ticket(s). `,
+          el('a', { href: '/tickets.html', text: 'View my waitlist' }),
+        );
+      } catch (error) {
+        if (error.status === 401) {
+          showAuthPrompt(message, 'Your session ended.');
+        } else {
+          message.className = 'error';
+          message.textContent = error.message;
+        }
+        button.disabled = false;
+      }
+      return;
+    }
+
     try {
       const booking = await api.createBooking({ tierId: tier.id, quantity });
+      button.disabled = false;
       showCheckout(event, tier, booking);
     } catch (error) {
       if (error.code === 'SOLD_OUT') {
-        // The page was out of date. Reload so it shows the real numbers.
         showEvent(`${error.message}. The page has been refreshed.`);
+      } else if (error.status === 401) {
+        showAuthPrompt(message, 'Your session ended.');
+        button.disabled = false;
       } else {
+        message.className = 'error';
         message.textContent = error.message;
         button.disabled = false;
       }
@@ -80,12 +152,14 @@ function tierRow(event, tier) {
   });
 
   return el('li', { class: 'tier' }, [
-    el('div', { class: 'tier-info' }, [
-      el('h3', { text: tier.name }),
-      el('p', { class: 'price', text: formatMoney(tier.priceCents) }),
+    el('div', { class: 'tier-top' }, [
+      el('div', {}, [
+        el('h3', { text: tier.name }),
+        el('p', { class: 'price', text: formatMoney(tier.priceCents) }),
+      ]),
       soldOut
-        ? el('p', { class: 'badge badge-soldout', text: 'Sold out' })
-        : el('p', { class: 'meta', text: `${tier.seatsLeft} seats left` }),
+        ? el('span', { class: 'badge badge-soldout', text: 'Sold out' })
+        : el('span', { class: 'badge badge-seats', text: `${tier.seatsLeft} seats left` }),
     ]),
     form,
     message,
@@ -93,6 +167,7 @@ function tierRow(event, tier) {
 }
 
 function showCheckout(event, tier, booking) {
+  clearInterval(countdownTimer);
   const checkout = document.querySelector('#checkout');
   clear(checkout);
 
@@ -105,14 +180,19 @@ function showCheckout(event, tier, booking) {
   const payButton = el('button', { type: 'submit', class: 'primary', text: `Pay ${formatMoney(booking.amountCents)}` });
 
   const form = el('form', { class: 'pay-form' }, [
-    el('label', { for: 'card', text: 'Payment method (test only, no real cards)' }),
-    select,
+    el('div', { class: 'field' }, [
+      el('label', { for: 'card', text: 'Payment method (test only, no real cards)' }),
+      select,
+    ]),
     payButton,
   ]);
 
-  // Count down to a fixed time, so a sleeping tab still shows the right number.
-  const holdUntil = new Date(booking.holdUntil).getTime();
+  const parsedHold = booking.holdUntil
+    ? new Date(booking.holdUntil).getTime()
+    : new Date(booking.createdAt).getTime() + HOLD_DURATION_MS;
+  const holdUntil = Number.isFinite(parsedHold) ? parsedHold : Date.now() + HOLD_DURATION_MS;
   let expired = false;
+
   function tick() {
     const seconds = Math.ceil((holdUntil - Date.now()) / 1000);
     if (seconds <= 0) {
@@ -121,7 +201,7 @@ function showCheckout(event, tier, booking) {
       timer.textContent = 'Your hold has ended.';
       payButton.disabled = true;
       errorBox.textContent = 'The seats are no longer held. Please start again.';
-      checkout.append(el('p', {}, [el('a', { href: `/event?id=${encodeURIComponent(event.id)}`, text: 'Start again' })]));
+      checkout.append(el('p', {}, [el('a', { href: `/event.html?id=${encodeURIComponent(event.id)}`, text: 'Start again' })]));
       return;
     }
     timer.textContent = `Seats held for ${formatCountdown(seconds)}`;
@@ -139,9 +219,14 @@ function showCheckout(event, tier, booking) {
       clearInterval(countdownTimer);
       showConfirmation(event, tier, paid);
     } catch (error) {
-      errorBox.textContent =
-        error.code === 'PAYMENT_DECLINED' ? 'Your card was declined. You can try again.' : `Payment failed: ${error.message}`;
-      payButton.disabled = false; // the booking stays pending, so the user can retry
+      if (error.status === 401) {
+        clearInterval(countdownTimer);
+        showAuthPrompt(errorBox, 'Your session ended.');
+      } else {
+        errorBox.textContent =
+          error.code === 'PAYMENT_DECLINED' ? 'Your card was declined. You can try again.' : `Payment failed: ${error.message}`;
+      }
+      payButton.disabled = false;
     }
   });
 
@@ -149,7 +234,7 @@ function showCheckout(event, tier, booking) {
     el('h2', { text: 'Checkout' }),
     el('p', { text: `${booking.quantity} × ${tier.name} for ${event.title}` }),
     el('p', { class: 'price', text: `Total ${formatMoney(booking.amountCents)}` }),
-    el('p', { class: 'meta', text: `Booking reference ${booking.reference}` }),
+    el('p', { class: 'meta', text: `Booking reference: ${booking.reference}` }),
     timer,
     form,
     errorBox,
@@ -160,14 +245,22 @@ function showCheckout(event, tier, booking) {
 function showConfirmation(event, tier, booking) {
   clear(page);
   page.append(
-    el('h1', { text: 'You are booked' }),
-    el('p', { text: `${booking.quantity} × ${tier.name} for ${event.title}` }),
-    el('p', { class: 'price', text: `Paid ${formatMoney(booking.amountCents)}` }),
-    el('p', { text: `Reference: ${booking.reference}` }),
-    el('p', {}, [el('a', { href: '/', text: 'Back to all events' })]),
+    el('a', { href: '/index.html', class: 'breadcrumb', text: '← Back to all events' }),
+    el('section', { class: 'card event-hero' }, [
+      el('span', { class: 'badge badge-paid', text: 'Confirmed' }),
+      el('h1', { text: 'You are booked!' }),
+      el('p', { text: `${booking.quantity} × ${tier.name} for ${event.title}` }),
+      el('p', { class: 'price', text: `Paid ${formatMoney(booking.amountCents)}` }),
+      el('p', { class: 'meta', text: `Reference: ${booking.reference}` }),
+      el('div', { class: 'btn-row' }, [
+        el('a', { href: '/tickets.html', text: 'View my QR tickets' }),
+        el('a', { href: '/index.html', text: 'Browse more events' }),
+      ]),
+    ]),
   );
 }
 
+await syncSession(navEl);
 if (!eventId) {
   showError('No event was chosen.');
 } else {

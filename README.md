@@ -150,6 +150,8 @@ src/db/           SQLite schema (constraints) and the connection
 src/repositories/  data access only: SQLite for the server, in memory for comparison
 src/lib/           outside services, such as the mock payment gateway
 src/http/          router, routes and the HTTP server: translation only
+public/            vanilla HTML/CSS/JS frontend served directly at http://localhost:3000
+event-ui/          optional React + Vite + MUI frontend (runs on http://localhost:5173)
 scripts/           things you run by hand
 docs/              milestones, user stories and API examples
 ```
@@ -186,7 +188,7 @@ The server's database lives in `data/ticketing.db` (set `DATABASE_PATH` to use a
 | George Adeh | `@georgeadeh` | Group Lead – Backend API, Build 9 QR Tickets & Check-In, React/MUI Frontend, CI/CD & Documentation |
 | Ayobami Emmanuel Omolusi | `@Ayobamiemmanuel` | Build 8 Refund Policy (S09), Build 9 CI Workflow (S16) & Testing |
 | Oluborode Kehinde Matthew | `N/A` | Project Collaboration, Testing & Review |
-| Oluwanifemi Ojewusi | `N/A` | Project Collaboration, Testing & Review |
+| Oluwanifemi Peace Ojewusi | `@Peaceyy28` | Frontend Structure, Vanilla HTML/CSS/JS UI (`public/`), Authentication & Role-Based Login |
 
 ### Other Assigned Group Members (Inactive)
 

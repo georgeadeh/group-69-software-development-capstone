@@ -172,3 +172,23 @@ Build 9 adds signed QR ticket tokens, an atomic staff check-in flow, sliding-win
 ### 3. Rate Limiting & Security Headers
 * **`src/lib/rateLimit.js`**:
   * Implemented `createRateLimiter` (sliding-window per-IP limiter) throwing `RATE_LIMITED` (HTTP 42
+
+
+---
+
+## Frontend Structure, Login & Vanilla UI Cleanup (`peace-frontend-login`)
+
+- **Date:** 2026-12-07
+- **Contributor:** Oluwanifemi Peace (`@Peaceyy28`)
+- **What I asked:**
+  Clean up and structure the vanilla frontend in `public/`, fix the login/signup and role-based navigation flows, and wire any missing Build 8 UI features (waitlist joining, offer acceptance, and refund previews).
+- **What came back:**
+  - Removed unused Build 6 `public/js/mockData.js`.
+  - Consolidated `public/css/styles.css` (removed duplicate overriding rules, fixed dark-header user label contrast, styled `.container`, `.qr-block`, status badges, and `.auth-card` tabs).
+  - Unified `<header class="site-header">` and `<main class="container">` structure across `index.html`, `event.html`, `login.html`, `tickets.html`, `organizer.html`, and `checkin.html`.
+  - Upgraded `public/login.html`, `public/js/pages/login.js`, and `public/js/session.js` with tabbed login/signup, `/api/auth/me` session sync, safe `?next=` return redirects, and role-accurate navigation + redirects (`attendee` → `next`/`index.html`, `organizer` → `organizer.html`, `staff` → `checkin.html`).
+  - Wired `joinWaitlist`, `listMyWaitlist`, `acceptWaitlistOffer`, and `previewRefund` in `public/js/api.js`, `event.js`, and `tickets.js`.
+- **What was wrong / What was caught during review:**
+  - `public/js/session.js` previously showed the `Organizer` link to `staff` users and `My tickets` to all roles, even though the API rejects wrong roles with `403`. Fixed nav links to match server permissions.
+  - `public/js/pages/event.js` expected `booking.holdUntil` from the server, which isn't returned (`createdAt` + 15 minutes is used instead) and would display `NaN:NaN` on the checkout countdown. Fixed countdown calculation in `event.js` and added pending booking payment directly in `tickets.js`.
+  - Ran a follow-up code audit in Google AI Studio and fixed: open-redirect / loop edge cases in `login.js` (`safeNextUrl`), out-of-order response duplication and unhandled `fillCities()` / empty-tier `₦∞` in `home.js`, `step="any"` on `#maxPrice` in `index.html`, timer leak and `aria-live` flooding in `event.js`, double-submit prevention and non-staff guidance in `checkin.js`, action banner persistence + pending hold timers + QR status/clipboard guards + free-event refund text in `tickets.js`, date/whitespace validation and tier form heading layout in `organizer.js`, `session:expired` listener + offline fallback in `session.js`, safe `response.json()` parsing in `api.js`, and formatting edge cases in `ui.js`.

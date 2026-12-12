@@ -22,21 +22,29 @@ export function clear(node) {
 
 // The only place money is formatted. Amounts are whole cents: 250000 -> ₦2,500
 export function formatMoney(cents) {
-  const naira = cents / 100;
-  return '₦' + naira.toLocaleString('en-NG', {
-    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  if (!Number.isFinite(cents)) return '₦0';
+  const sign = cents < 0 ? '-' : '';
+  const absCents = Math.abs(cents);
+  const naira = absCents / 100;
+  return `${sign}₦${naira.toLocaleString('en-NG', {
+    minimumFractionDigits: absCents % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
-  });
+  })}`;
 }
 
 export function formatDate(iso) {
-  return new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  if (!iso) return 'Date TBA';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Date TBA';
+  return date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-// 600 seconds -> "10:00"
+// 600 seconds -> "10:00", >= 3600 seconds -> "01:00:00"
 export function formatCountdown(totalSeconds) {
-  const safe = Math.max(0, totalSeconds);
-  const minutes = String(Math.floor(safe / 60)).padStart(2, '0');
+  if (!Number.isFinite(totalSeconds)) return '00:00';
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = String(Math.floor((safe % 3600) / 60)).padStart(2, '0');
   const seconds = String(safe % 60).padStart(2, '0');
-  return `${minutes}:${seconds}`;
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${minutes}:${seconds}` : `${minutes}:${seconds}`;
 }
